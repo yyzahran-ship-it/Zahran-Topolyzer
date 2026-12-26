@@ -19,7 +19,7 @@ def find(t, secs=25, scroll=False, exact=False):
     while time.time() < end:
         seen = nodes()
         for n in seen:
-            if (n[0] == t if exact else t.lower() in n[0].lower()) and n[1][2] > n[1][0] and n[1][3] - n[1][1] > 8: return n
+            if (n[0].lower() == t.lower() if exact else t.lower() in n[0].lower()) and n[1][2] > n[1][0] and n[1][3] - n[1][1] > 8: return n
         if scroll: sh('input swipe 540 1700 540 900 250')
         time.sleep(1)
     print('ON SCREEN:', [n[0] for n in seen if n[0]][:60]); print(adb('logcat', '-d', '-t', '150', '*:W')[-6000:]); sys.exit(f'FAILED: "{t}" not found')
@@ -44,7 +44,7 @@ def tab(t):
         sh(f'input swipe 900 {y} 250 {y} 300'); time.sleep(1)
     sys.exit('FAILED: tab ' + t)
 tab('Report'); tap(find('I have checked every value', scroll=True)); tap(find('Save case', exact=True)); find('Case saved'); ok('case saved')
-tap(find('Save PDF report')); time.sleep(3); tap(find('SAVE', exact=False)); find('Report saved', 30); ok('PDF saved')
+tap(find('Save PDF report')); time.sleep(3); tap(find('SAVE', exact=True)); find('Report saved', 30); ok('PDF saved')
 f = sh('find /sdcard/Download /sdcard/Documents -name "Topography*.pdf" 2>/dev/null').strip().splitlines()
 d = adb('exec-out', 'cat', "'" + f[0] + "'", raw=True); assert d[:5] == b'%PDF-' and d.rstrip().endswith(b'%%EOF'), d[:80]; ok(f'PDF file is complete: {f[0]}, {len(d)} bytes')
 crash = adb('logcat', '-d', '-b', 'crash'); assert PKG not in crash, crash; ok('no crash')
