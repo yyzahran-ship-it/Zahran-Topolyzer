@@ -247,7 +247,7 @@ let cur = 'pages';
 function go(t, push = true) { if (!T[t]) t = 'pages'; if (t !== cur) msg = ''; cur = t; if (push && location.hash !== '#' + t) location.hash = t; draw(); scrollTo(0, 0); }
 function draw() { $('#nav').innerHTML = Object.entries(T).map(([k, [n]]) => `<a href="#${k}" ${k === cur ? 'aria-current="page"' : ''}>${n}</a>`).join(''); const a = $('#nav [aria-current]'), n = $('#nav'); n.scrollLeft = a.offsetLeft - n.offsetLeft - 40; $('#main').innerHTML = T[cur][1](); if (cur === 'pages') drawPages(); live(); }
 function live() { T[cur][2]?.(); $('#sub').textContent = E2.some(has) ? [S.study || 'No study ID', S.device, dmy(S.date)].filter(Boolean).join(', ') : 'No case open'; window.claude?.hot?.snapshot?.(() => ({ S, cur })); }
-const say = t => { msg = t; const m = $('#msg'); if (m) m.innerHTML = note(); };
+const say = t => { msg = t; const m = $('#msg'); if (m) { m.innerHTML = note(); if (t && !making) m.scrollIntoView({ block: 'center' }); } };
 
 addEventListener('input', ev => {
   const el = ev.target, p = el.dataset?.p; if (!p) return; let v = el.type === 'checkbox' ? el.checked : el.value;
