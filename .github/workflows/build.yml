@@ -10,8 +10,12 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - name: Use the private signing key, if the ZRS_KEYSTORE_B64 secret is set
         env: { KEY: '${{ secrets.ZRS_KEYSTORE_B64 }}' }
-        run: if [ -n "$KEY" ]; then echo "$KEY" | base64 -d > app/personal.p12; fi
+        run: if [ -n "$KEY" ]; then echo "$KEY" | base64 -di > app/personal.p12; keytool -list -keystore app/personal.p12 -storepass zrs-personal > /dev/null || { echo "The ZRS_KEYSTORE_B64 secret is incomplete. Paste the whole text again."; exit 1; }; fi
       - run: chmod +x gradlew && ./gradlew assembleRelease
+      - name: Show which key signed the app
+        run: |
+          if [ -f app/personal.p12 ]; then echo 'SIGNED WITH: permanent key'; else echo 'SIGNED WITH: temporary key'; fi
+          $(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner verify --print-certs app/build/outputs/apk/release/*.apk
       - uses: actions/upload-artifact@v4
         with: { name: ZahranRefractiveSuite-APK, path: app/build/outputs/apk/release/*.apk }
   phone-test:
