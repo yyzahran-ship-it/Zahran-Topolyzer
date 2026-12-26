@@ -1,0 +1,28 @@
+plugins { id 'com.android.application' }
+
+def ownKey = file('personal.p12').exists()   // never commit this file to a public repository
+
+android {
+    namespace 'com.zahran.refractivesuite'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.zahran.refractivesuite'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+    }
+    signingConfigs {
+        if (ownKey) personal {
+            storeFile file('personal.p12')
+            storeType 'PKCS12'
+            storePassword 'zrs-personal'
+            keyAlias 'zrs'
+            keyPassword 'zrs-personal'
+        }
+    }
+    buildTypes {
+        release { minifyEnabled false; signingConfig ownKey ? signingConfigs.personal : signingConfigs.debug }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

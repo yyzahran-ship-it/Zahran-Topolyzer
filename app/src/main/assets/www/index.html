@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Zahran Refractive Suite</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10151f);--ink:light-dark(#141a26,#eef1f6);--soft:light-dark(#5b6472,#a5afbf);--line:light-dark(#d5dbe3,#303a4c);--zone:light-dark(#eef6f8,#192332);--navy:#1f2a44;--teal:light-dark(#1c7f8e,#58bccb);--red:#d92d20;--yel:#ffe04a;--grey:light-dark(#e4e7ec,#3a4456)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h2{font-size:clamp(24px,4vw,32px);line-height:1.1;font-weight:700}h3{font-size:18px;margin:28px 0 8px}
+p{max-width:70ch}.soft{color:var(--soft);font-size:14px}h2+p,h2+.fs{margin-top:8px}
+button,input,select,textarea{font:inherit;color:inherit}input,select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:6px 10px;width:100%}
+input[type=checkbox]{width:22px;min-height:22px;height:22px;flex:none;accent-color:#1c7f8e}
+button{min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:6px;background:var(--bg);cursor:pointer;font-weight:600}button.go{background:#1c7f8e;border-color:#1c7f8e;color:#fff}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #ff8a1f;outline-offset:1px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{background:var(--navy);color:#fff;padding:12px max(16px,calc(50vw - 604px)) 0}
+header>div{display:flex;align-items:center;gap:12px}header img{width:52px;height:52px}header h1{font-size:21px;line-height:1.15;font-weight:700}
+header p{font-size:14px;color:#c4cde0}#neu{margin-left:auto;background:transparent;color:#fff;border-color:#5a6890;flex:none}footer{padding:0 max(16px,calc(50vw - 604px)) 32px}
+nav{display:flex;overflow-x:auto;gap:2px;margin-top:10px;scrollbar-width:none}nav a{flex:none;color:#c4cde0;text-decoration:none;padding:11px 12px;font-weight:500;border-radius:6px 6px 0 0;min-height:44px}nav a[aria-current]{background:var(--bg);color:var(--ink);font-weight:700}
+.ramp{height:4px;background:linear-gradient(90deg,#1b3fae,#0ea5c9,#2fb84f,#ffe04a,#ff8a1f,#d92d20)}
+main{padding:24px max(16px,calc(50vw - 604px)) 64px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-block:12px}.chk{display:flex;gap:10px;align-items:flex-start;padding-block:9px;max-width:70ch}
+.fs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-block:12px}.fs label{font-size:14px;display:flex;flex-direction:column;justify-content:flex-end;gap:4px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:12px 32px}
+.eye{border-top:3px solid var(--teal);padding-top:8px}.eye>b{display:block;font-size:18px}.eye>label:not(.chk){display:block;margin-block:10px;font-size:14px}
+table{border-collapse:collapse;width:100%;margin-block:8px}th{background:#1c7f8e;color:#fff;text-align:start;padding:8px;font-size:14px}td{border-bottom:1px solid var(--line);padding:6px 8px;vertical-align:middle}td.g{background:var(--zone);color:var(--teal);font-weight:700;font-size:14px}
+.abnormal{background:var(--red);color:#fff;font-weight:700}.borderline{background:var(--yel);color:#000;font-weight:700}.unreadable{background:var(--grey)}
+#vals{table-layout:fixed}#vals td,#vals th{padding:4px}#vals th:first-child{width:30%}#vals th:last-child{width:16%}.vi{display:flex;gap:3px}.vi input{padding:6px;text-align:center}.vi select{width:26px;flex:none;padding:0;color:transparent;appearance:none;border-radius:6px;background:var(--bg)}.vi option{color:#000;background:#fff}
+.vi select[data-f=normal]{background:#2fb84f}.vi select[data-f=borderline]{background:var(--yel)}.vi select[data-f=abnormal]{background:var(--red)}
+.pick{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.pick button{padding:4px 8px;border-color:#ff8a1f;font-size:14px}
+.concl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));border:1px solid var(--line);margin-block:14px}.concl>div{padding:14px}.concl b{display:block;font-size:22px;line-height:1.2;margin-block:2px 6px}.concl .abnormal,.concl .borderline{font-weight:400}
+.warn{border:2px solid #ff8a1f;border-radius:6px;padding:10px 14px;margin-block:12px;max-width:80ch}
+ul{padding-left:20px;margin:6px 0;max-width:75ch}li{margin-block:4px}
+canvas{max-width:100%;max-height:62vh;border:1px solid var(--line);display:block}canvas.cov{touch-action:none;cursor:crosshair;outline:3px solid #ff8a1f}
+.pg{border-top:1px solid var(--line);padding-block:14px}.maps{display:flex;flex-wrap:wrap;gap:24px;margin-block:8px}.maps svg{width:min(46%,230px);height:auto}
+.scroll{overflow-x:auto}.pyr{display:grid;gap:6px;min-width:620px}.pyr div{display:flex;gap:6px;justify-content:center}.pyr label{width:82px;font-size:13px;text-align:center}.pyr input{padding:4px;text-align:center}
+@media(max-width:600px){#vals th:last-child,#vals td.ref{display:none}#vals td.g{font-size:13px}#vals td{font-size:14px}table.out{font-size:13px}table.out td,table.out th{padding:6px 5px}table.out .soft{font-size:13px}main{padding-top:18px}}
+</style>
+<header><div><img src="logo.png" alt=""><div><h1>Zahran Refractive Suite</h1><p id="sub">No case open</p></div><button id="neu">New case</button></div><nav id="nav" aria-label="Suite sections"></nav></header><div class="ramp"></div>
+<main id="main"></main>
+<footer><button id="key">Claude API key</button><p class="soft">Needed only for reading page photos.</p></footer>
+<script src="engine.js"></script><script src="logo.js"></script><script src="report.js"></script><script src="reader.js"></script><script src="android.js"></script><script src="app.js"></script>
+</body></html>

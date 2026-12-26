@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Zahran Refractive Suite</string>
+    <color name="navy">#1F2A44</color>
+    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#1C7F8E</item>
+        <item name="android:windowBackground">@color/navy</item>
+    </style>
+</resources>
