@@ -60,7 +60,7 @@ TRUTH = json.load(open('tests/pages/truth.json')); done = []
 for name, want in TRUTH.items():
     top(); tap(find('New case', exact=True)); h = [n for n in nodes() if n[0] == 'Discard this one?']; h and tap(h[0]); find('Load the page')
     sh('rm -f /sdcard/Download/*.jpg'); adb('push', f'tests/pages/{name}.jpg', f'/sdcard/Download/{name}.jpg'); sh(f'am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/{name}.jpg'); time.sleep(1)
-    tap(find('Choose Files')); time.sleep(3); tap(find(name, 30)); time.sleep(2)
+    tap(find('No file chosen')); time.sleep(3); tap(find(name, 30)); time.sleep(2)
     if not any('Load the page' in n[0] for n in nodes()):
         for w in ('Select', 'Open', 'Done'):
             h = [n for n in nodes() if n[0].lower() == w.lower()]
