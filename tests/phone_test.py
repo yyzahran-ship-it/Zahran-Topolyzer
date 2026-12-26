@@ -34,9 +34,7 @@ if old:
 print(adb('install', '-r', NEW).strip())
 print('WebView', re.findall(r'versionName=\S+', sh('dumpsys package com.google.android.webview'))[:1])
 start(); find('Load the page', 60); ok('app opens')
-tap(find('Claude API key', scroll=True)); box = find('sk-ant-'); tap(box); sh('input text sk-ant-test-0000')
-tap(find('Save', exact=True)); find('API key saved'); ok('API key is encrypted and stored')
-sh('input swipe 540 900 540 1900 250'); tap(find('Load an example')); find('Confirm the values'); ok('example loads')
+tap(find('Load an example')); find('Confirm the values'); ok('example loads')
 tap(find('Screening', exact=True)); find('Suspicious'); find('repeat advised'); ok('screening result is shown')
 sh('input keyevent 4'); find('Confirm the values'); ok('back button')
 sh('input keyevent 3'); time.sleep(2); sh(f'am force-stop {PKG}'); start(); find('EXAMPLE'); ok('case is still there after a restart')
@@ -53,19 +51,35 @@ tab('Report'); tap(find('I have checked every value', scroll=True)); tap(find('S
 tap(find('Save PDF report')); time.sleep(3); tap(find('SAVE', exact=True)); find('Report saved', 30); ok('PDF saved')
 f = sh('find /sdcard/Download /sdcard/Documents -name "Topography*.pdf" 2>/dev/null').strip().splitlines()
 print(adb('pull', f[0], 'report.pdf').strip()); d = open('report.pdf', 'rb').read(); assert d[:5] == b'%PDF-' and d.rstrip().endswith(b'%%EOF'), d[:80]; ok(f'PDF file is complete: {f[0]}, {len(d)} bytes')
-png = 'page.png'; import struct, zlib
-def chunk(t, d): return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
-open(png, 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 1600, 1100, 8, 0, 0, 0, 0)) + chunk(b'IDAT', zlib.compress((b'\0' + b'\xcc' * 1600) * 1100)) + chunk(b'IEND', b''))
-adb('push', png, '/sdcard/Download/zrspage.png'); sh('am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/zrspage.png')
-sh('input swipe 540 900 540 2000 200'); sh('input swipe 540 900 540 2000 200'); sh(f'am force-stop {PKG}'); start()
-tab('Pages', back=True); tap(find('Choose Files')); time.sleep(3); print('PICKER', [n[0] for n in nodes() if n[0]][:25]); tap(find('zrspage'))
-time.sleep(2)
-if not any('Cover details' in n[0] for n in nodes()):
-    for w in ('Select', 'Open', 'Done', 'Add'):
-        h = [n for n in nodes() if n[0].lower() == w.lower()]
-        if h: tap(h[0]); break
-find('Cover details', scroll=True); ok('a page image can be chosen')
-tap(find('Patient details are covered', scroll=True)); tap(find('Read with the Claude app', scroll=True)); find('Choose the Claude app', 30); ok('page is offered to the Claude app'); print('SHARE', sh('dumpsys activity top | grep -m3 -i chooser').strip()[:300])
-sh('input keyevent 4'); time.sleep(2); sh('input swipe 540 900 540 2000 200'); sh('input swipe 540 900 540 2000 200')
-find('Waiting for the Claude app'); tap(find("Paste Claude's answer")); find('complete answer'); ok('clipboard works, and text that is not an answer is refused')
+perms = sh(f'dumpsys package {PKG}'); assert 'android.permission.INTERNET' not in perms, 'the app can use the internet'; ok('the app has no internet permission')
+import csv, io, json
+def top():
+    for _ in range(4): sh('input swipe 540 900 540 2200 120')
+    time.sleep(.5)
+TRUTH = json.load(open('tests/pages/truth.json')); done = []
+for name, want in TRUTH.items():
+    top(); tap(find('New case', exact=True)); h = [n for n in nodes() if n[0] == 'Discard this one?']; h and tap(h[0]); find('Load the page')
+    sh('rm -f /sdcard/Download/*.jpg'); adb('push', f'tests/pages/{name}.jpg', f'/sdcard/Download/{name}.jpg'); sh(f'am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/{name}.jpg'); time.sleep(1)
+    tap(find('Choose Files')); time.sleep(3); tap(find(name, 30)); time.sleep(2)
+    if not any('Load the page' in n[0] for n in nodes()):
+        for w in ('Select', 'Open', 'Done'):
+            h = [n for n in nodes() if n[0].lower() == w.lower()]
+            if h: tap(h[0]); break
+    tap(find('Read this page', 40, scroll=True, exact=True)); t = time.time(); m = find('agreed on both readings', 150); print(name, f'{time.time() - t:.0f}s:', m[0])
+    top(); tab('Report'); tap(find('Save case', 40, scroll=True, exact=True)); find('Case saved'); done.append(name)
+top(); tab('Cases'); tap(find('Download all as CSV')); time.sleep(3); tap(find('SAVE', exact=True)); time.sleep(3)
+f = sh('find /sdcard/Download /sdcard/Documents -name "*cases*.csv"').strip().splitlines(); print(adb('pull', f[0], 'cases.csv').strip())
+rows = [r for r in csv.DictReader(io.StringIO(open('cases.csv', encoding='utf-8-sig').read())) if r['study_id'] != 'EXAMPLE']; assert len(rows) == len(done), (len(rows), done)
+good = wrong = blank = 0
+for name, r in zip(done, rows):
+    w = TRUTH[name]; bad = {}; no = []
+    if r['eye'] != w['eye'] or r['device'] != w['device']: bad['page'] = (r['eye'], r['device'])
+    keys = [k for k in r if k not in ('study_id', 'device', 'exam_date', 'eye', 'quality', 'category')]
+    for k in keys:
+        a, b = r[k], w['values'].get(k); same = b is not None and (a == b if isinstance(b, str) else a != '' and float(a) == float(b))
+        if a == '': no += [k] if b is not None else []
+        elif same: good += 1
+        else: bad[k] = (a, b)
+    wrong += len(bad); blank += len(no); print('  ', name, 'WRONG ' + str(bad) if bad else 'nothing wrong', '| left for the surgeon:', ' '.join(no) or 'none')
+print(f'READING: {good} right, {wrong} wrong, {blank} left for the surgeon, of {good + wrong + blank}'); assert not wrong, 'a wrong value was filled in'; ok('no wrong value was filled in from the test pages')
 crash = adb('logcat', '-d', '-b', 'crash'); assert PKG not in crash, crash; ok('no crash')
