@@ -36,13 +36,15 @@ sh('input swipe 540 900 540 1900 250'); tap(find('Load an example')); find('Conf
 tap(find('Screening', exact=True)); find('Suspicious'); find('repeat advised'); ok('screening result is shown')
 sh('input keyevent 4'); find('Confirm the values'); ok('back button')
 sh('input keyevent 3'); time.sleep(2); sh(f'am force-stop {PKG}'); start(); find('EXAMPLE'); ok('case is still there after a restart')
+TABS = ('Pages', 'Values', 'Screening', 'Staging', 'Progression', 'Surgery', 'K', 'Ablation', 'Wavefront', 'Report', 'Cases')
 def tab(t):
     for _ in range(8):
-        for n in nodes():
-            if n[0] == t and n[1][2] - n[1][0] > 60 and 0 <= n[1][0] and n[1][2] <= 1080: tap(n); return
-        y = next((n[1][1] + 50 for n in nodes() if n[0] in ('Values', 'Screening', 'Staging', 'Progression', 'Surgery', 'Ablation', 'Wavefront')), 500)
+        row = [n for n in nodes() if n[0] in TABS and n[1][1] > 100 and n[1][1] < 900 and n[1][2] > n[1][0] and n[1][3] - n[1][1] > 40]
+        hit = [n for n in row if n[0] == t and n[1][2] - n[1][0] > 60]
+        if hit: tap(hit[0]); return
+        y = (row[0][1][1] + row[0][1][3]) // 2 if row else 500
         sh(f'input swipe 900 {y} 250 {y} 300'); time.sleep(1)
-    sys.exit('FAILED: tab ' + t)
+    print([(n[0], n[1]) for n in nodes() if n[0]][:30]); sys.exit('FAILED: tab ' + t)
 tab('Report'); tap(find('I have checked every value', scroll=True)); tap(find('Save case', exact=True)); find('Case saved'); ok('case saved')
 tap(find('Save PDF report')); time.sleep(3); tap(find('SAVE', exact=True)); find('Report saved', 30); ok('PDF saved')
 f = sh('find /sdcard/Download /sdcard/Documents -name "Topography*.pdf" 2>/dev/null').strip().splitlines()
