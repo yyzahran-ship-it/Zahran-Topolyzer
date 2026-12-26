@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.graphics.Insets;
 import android.net.Uri;
@@ -32,6 +33,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -151,7 +153,7 @@ public class MainActivity extends Activity {
         f.setPadding(pad, 0, pad, 0);
         f.addView(box);
         AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Claude API key")
-                .setMessage("Needed only for reading a page photo. Create it at platform.claude.com. It is stored encrypted on this phone.\n\nWhen you read a page, its image is sent to Anthropic and your API account is charged. Cover patient details first.")
+                .setMessage("Optional: only for reading pages inside this app. The Claude app can read them without a key. Create it at platform.claude.com. It is stored encrypted on this phone.\n\nWhen you read a page, its image is sent to Anthropic and your API account is charged. Cover patient details first.")
                 .setView(f).setNegativeButton("Cancel", null)
                 .setPositiveButton("Save", (d, w) -> {
                     String k = box.getText().toString().trim();
@@ -183,6 +185,45 @@ public class MainActivity extends Activity {
         @JavascriptInterface public synchronized boolean saveCases(String json) { try { write("cases.json", json); return true; } catch (IOException e) { return false; } }
         @JavascriptInterface public String loadDraft() { return load("draft.json"); }
         @JavascriptInterface public synchronized void saveDraft(String json) { try { write("draft.json", json); } catch (IOException e) { /* the draft is a convenience only */ } }
+
+        /** Page images waiting to be handed to the Claude app. Older ones are deleted first. */
+        private final ArrayList<Uri> shared = new ArrayList<>();
+        private long shareTime;
+        private File shareDir() { return new File(getCacheDir(), "share"); }
+        @JavascriptInterface public synchronized boolean shareStart() {
+            shared.clear();
+            shareTime = System.currentTimeMillis();
+            File[] old = shareDir().listFiles();
+            if (old != null) for (File f : old) f.delete();
+            return shareDir().isDirectory() || shareDir().mkdirs();
+        }
+        @JavascriptInterface public synchronized boolean shareAdd(String base64) {
+            String name = "page-" + shareTime + "-" + shared.size() + ".jpg";
+            try (FileOutputStream o = new FileOutputStream(new File(shareDir(), name))) { o.write(Base64.decode(base64, Base64.DEFAULT)); }
+            catch (IOException e) { return false; }
+            shared.add(new Uri.Builder().scheme("content").authority(ShareProvider.AUTHORITY).appendPath(name).build());
+            return true;
+        }
+        @JavascriptInterface public synchronized void shareSend(String text) {
+            final ArrayList<Uri> list = new ArrayList<>(shared);
+            runOnUiThread(() -> {
+                getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("ZRS reading request", text));
+                Intent i = new Intent(Intent.ACTION_SEND_MULTIPLE).setType("image/jpeg").putParcelableArrayListExtra(Intent.EXTRA_STREAM, list).putExtra(Intent.EXTRA_TEXT, text);
+                ClipData c = null;
+                for (Uri u : list) { if (c == null) c = ClipData.newRawUri("page", u); else c.addItem(new ClipData.Item(u)); }
+                i.setClipData(c);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try { startActivity(new Intent(i).setPackage("com.anthropic.claude")); }
+                catch (ActivityNotFoundException e) { startActivity(Intent.createChooser(i, "Choose the Claude app")); }
+            });
+        }
+        @JavascriptInterface public void paste(int id) {
+            runOnUiThread(() -> {
+                ClipData c = getSystemService(ClipboardManager.class).getPrimaryClip();
+                CharSequence t = c != null && c.getItemCount() > 0 ? c.getItemAt(0).coerceToText(MainActivity.this) : null;
+                answer(id, 200, t == null ? "" : t.toString());
+            });
+        }
 
         @JavascriptInterface public void ask(int id, String body) {
             final String key = vault.read();

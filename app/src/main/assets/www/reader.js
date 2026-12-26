@@ -63,5 +63,17 @@ Keys for Sirius: ${KEYS.Sirius}.`;
     if (!a || !b || typeof a !== 'object' || typeof b !== 'object') throw { code: 'invalid_json' };
     return { ...compare(a, b), tiles: t.length - 1 };
   }
-  return { read, compare };
+  /* For the Claude app: one message with the page images, two readings in one answer, tied to this page by a code. */
+  const handPrompt = code => prompt(1).replace('Reply with only this JSON:', `Read the whole page twice. Do the second reading from the bottom of the page upward, looking at the images again for every digit, without copying from the first. If the two differ, keep both as they are: a difference is useful, hiding it is dangerous.
+Do not use a skill, make a file or a report, or interpret the values. Reply with only one code block that holds this JSON, where each reading is an object of the form below:
+{"page":"${code}","first":READING,"second":READING}
+
+READING is:`);
+  function fromAnswer(text, code) {
+    const a = text.indexOf('{'), z = text.lastIndexOf('}'); let r; try { r = JSON.parse(text.slice(a, z + 1)); } catch { throw { note: "The clipboard does not hold Claude's complete answer. In the Claude app, copy the whole answer, then come back and tap this again." }; }
+    if (!r?.first?.values || !r?.second?.values) throw { note: "The copied text is not a page reading. In the Claude app, copy the whole answer, then come back and tap this again." };
+    if (r.page !== code) throw { note: 'This answer belongs to another page. Nothing was filled in. Send this page to the Claude app again.' };
+    return { ...compare(r.first, r.second), tiles: 6 };
+  }
+  return { read, compare, tiles, handPrompt, fromAnswer };
 })();

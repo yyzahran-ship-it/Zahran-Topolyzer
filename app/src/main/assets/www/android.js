@@ -45,7 +45,8 @@ let shot = null; const keep = () => { clearTimeout(timer); timer = 0; if (shot) 
 try { draft = JSON.parse(nat.loadDraft() || 'null'); if (draft?.S) draft.S.verified = false; } catch { draft = null; }
 window.claude = { hot: { data: draft, snapshot(f) { shot = f; timer ||= setTimeout(keep, 800); } },
   use: async n => n === 'sample' ? sample : n === 'downloads' ? { save } : n === 'user' ? { id: async () => 'phone' } : n === 'db' && cases ? { collection: () => store } : null };   // unreadable cases file: saving is off, so it is never overwritten
-window.ZRSA = { done(id, s, b) { const f = wait.get(id); wait.delete(id); f?.(s, b); }, keep, parse,
+window.ZRSA = { async share(images, text) { if (!nat.shareStart()) throw 0; for (const i of images) if (!nat.shareAdd(await b64(i))) throw 0; nat.shareSend(text); }, paste: async () => (await call(id => nat.paste(id))).body,
+  done(id, s, b) { const f = wait.get(id); wait.delete(id); f?.(s, b); }, keep, parse,
   keySaved(ok) { const m = document.getElementById('msg'); if (m) m.innerHTML = `<div class="warn" role="status">${ok === null ? 'API key deleted from this phone.' : ok ? 'API key saved on this phone.' : 'The key could not be saved. Copy it again from platform.claude.com.'}</div>`; } };
 document.getElementById('key').onclick = () => nat.askKey();
 }

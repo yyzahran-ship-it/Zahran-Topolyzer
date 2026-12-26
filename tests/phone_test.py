@@ -27,7 +27,11 @@ def tap(n): b = n[1]; sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}')
 def ok(m): print('PASS', m)
 def start(): sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(4)
 
-print(adb('install', '-r', glob.glob('apk/**/*.apk', recursive=True)[0]).strip())
+NEW = glob.glob('apk/**/*.apk', recursive=True)[0]; old = glob.glob('old/**/*.apk', recursive=True)
+if old:
+    print('version 1.0.0:', adb('install', old[0]).strip()); start(); tap(find('Load an example', 60)); find('Confirm the values'); time.sleep(2); sh('input keyevent 3'); time.sleep(2)
+    r = adb('install', '-r', NEW); assert 'Success' in r, r; start(); find('EXAMPLE'); ok('update installs over version 1.0.0 and keeps the data'); adb('uninstall', PKG)
+print(adb('install', '-r', NEW).strip())
 print('WebView', re.findall(r'versionName=\S+', sh('dumpsys package com.google.android.webview'))[:1])
 start(); find('Load the page', 60); ok('app opens')
 tap(find('Claude API key', scroll=True)); box = find('sk-ant-'); tap(box); sh('input text sk-ant-test-0000')
@@ -49,4 +53,20 @@ tab('Report'); tap(find('I have checked every value', scroll=True)); tap(find('S
 tap(find('Save PDF report')); time.sleep(3); tap(find('SAVE', exact=True)); find('Report saved', 30); ok('PDF saved')
 f = sh('find /sdcard/Download /sdcard/Documents -name "Topography*.pdf" 2>/dev/null').strip().splitlines()
 print(adb('pull', f[0], 'report.pdf').strip()); d = open('report.pdf', 'rb').read(); assert d[:5] == b'%PDF-' and d.rstrip().endswith(b'%%EOF'), d[:80]; ok(f'PDF file is complete: {f[0]}, {len(d)} bytes')
+png = 'page.png'; import struct, zlib
+def chunk(t, d): return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+open(png, 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 1600, 1100, 8, 0, 0, 0, 0)) + chunk(b'IDAT', zlib.compress((b'\0' + b'\xcc' * 1600) * 1100)) + chunk(b'IEND', b''))
+adb('push', png, '/sdcard/Download/zrspage.png'); sh('am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/zrspage.png')
+sh('input swipe 540 900 540 2000 200'); sh('input swipe 540 900 540 2000 200'); sh(f'am force-stop {PKG}'); start()
+for _ in range(4): sh('input swipe 250 420 900 420 300')
+tab('Pages'); tap(find('Choose Files')); time.sleep(3); print('PICKER', [n[0] for n in nodes() if n[0]][:25]); tap(find('zrspage'))
+time.sleep(2)
+if not any('Cover details' in n[0] for n in nodes()):
+    for w in ('Select', 'Open', 'Done', 'Add'):
+        h = [n for n in nodes() if n[0].lower() == w.lower()]
+        if h: tap(h[0]); break
+find('Cover details', scroll=True); ok('a page image can be chosen')
+tap(find('Patient details are covered', scroll=True)); tap(find('Read with the Claude app', scroll=True)); find('Choose the Claude app', 30); ok('page is offered to the Claude app'); print('SHARE', sh('dumpsys activity top | grep -m3 -i chooser').strip()[:300])
+sh('input keyevent 4'); time.sleep(2); sh('input swipe 540 900 540 2000 200'); sh('input swipe 540 900 540 2000 200')
+find('Waiting for the Claude app'); tap(find("Paste Claude's answer")); find('complete answer'); ok('clipboard works, and text that is not an answer is refused')
 crash = adb('logcat', '-d', '-b', 'crash'); assert PKG not in crash, crash; ok('no crash')

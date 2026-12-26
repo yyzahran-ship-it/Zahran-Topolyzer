@@ -1,6 +1,6 @@
 /* Zahran Refractive Suite: screens and state. Calculations are in engine.js, the PDF in report.js, page reading in reader.js. */
 {
-const VERSION = '1.0.0 (Android)', E2 = ['OD', 'OS'], $ = s => document.querySelector(s), { ok, fix, round, P, X } = ZRS;
+const VERSION = '1.1.0 (Android)', E2 = ['OD', 'OS'], $ = s => document.querySelector(s), { ok, fix, round, P, X } = ZRS;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const eye0 = () => ({ quality: 'OK', surgery: false, together: 'unsure', fellowKC: false, values: {}, given: {}, doubt: {} });
 const blank = () => ({ id: null, device: 'Pentacam', date: '', study: '', verified: false, comment: '', eyes: { OD: eye0(), OS: eye0() }, rx: { OD: {}, OS: {} },
@@ -220,7 +220,7 @@ const pick = (e, k) => (S.eyes[e].doubt[k] || []).filter(x => x !== 'not seen').
 const checks = () => { const o = E2.flatMap(e => [...(has(e) ? ZRS.check(V(e), S.device).map(c => `${e}: ${c}`) : []), ...Object.keys(S.eyes[e].doubt).map(k => `${e} ${(P[k]?.[1] || X[k][0]).replace(' *', '')}: the two readings differ, choose or type the printed value`)]); return o.length ? `<div class="warn"><b>Go back to the printout for these</b><ul>${o.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : E2.some(has) ? '<p class="soft">All consistency checks passed. This does not prove that every digit is right.</p>' : ''; };
 const T = {
   pages: ['Pages', () => `<h2>Load the page</h2><p>Add a photo or export of a Pentacam or Sirius page, cover the patient details, then read it. Each page is read twice, and a value is filled in only when both readings agree.</p>
-    <div class="row"><input type="file" id="file" accept="image/*" multiple style="max-width:340px"><button data-a="tab" data-v="values">Type the values instead</button><button data-a="demo">Load an example</button></div><div id="msg">${note()}</div><div id="pgs"></div>`],
+    <div class="row"><input type="file" id="file" accept="image/*" multiple style="max-width:340px"><button data-a="tab" data-v="values">Type the values instead</button><button data-a="demo">Load an example</button></div><div id="msg">${note()}</div><div id="ask"></div><div id="pgs"></div>`, () => { $('#ask').innerHTML = S.ask ? `<div class="warn"><b>Waiting for the Claude app</b><ol><li>In the Claude app, check that the page images are attached. If the message box is empty, paste into it: the request is already copied.</li><li>Send it, wait for the answer, and copy the whole answer.</li><li>Come back here and tap the button.</li></ol><div class="row"><button class="go" data-a="paste">Paste Claude's answer</button><button data-a="unask">Cancel</button></div></div>` : ''; }],
   values: ['Values', () => { let g; const gr = Object.keys(P).filter(vis), xs = Object.keys(X).filter(xvis);
     return `<h2>Confirm the values</h2><div class="fs">${sel('device', 'Device', [['Pentacam', 'Pentacam'], ['Sirius', 'Sirius']])}${dat('date', 'Exam date')}${`<label>Study ID, never a name<input id="study" data-p="study" value="${esc(S.study)}" autocomplete="off"></label>`}</div>
     <div id="o1"></div><p class="soft">Type ? for a digit you cannot read. The small box beside a value is the colour printed by the device: tap it to set yellow, red or green.</p>
@@ -270,12 +270,21 @@ const act = {
   undo(b) { const p = pages[b.dataset.v], u = p.undo.pop(); if (u) { p.cv.width = u.width; p.cv.height = u.height; p.cv.getContext('2d').drawImage(u, 0, 0); } },
   turn(b) { const p = pages[b.dataset.v], u = keepCopy(p); p.cv.width = u.height; p.cv.height = u.width; const g = p.cv.getContext('2d'); g.translate(u.height, 0); g.rotate(Math.PI / 2); g.drawImage(u, 0, 0); },
   drop(b) { pages[b.dataset.v].ctl?.abort(); pages.splice(b.dataset.v, 1); drawPages(); },
+  async hand(b) {
+    const p = pages[b.dataset.v]; if (!p.ok) return stat(p, 'Cover the patient details and tick the box first.');
+    b.disabled = true; stat(p, 'Preparing the page.');
+    try { const code = Array.from(crypto.getRandomValues(new Uint8Array(4)), x => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x % 32]).join(''); const im = await READER.tiles(p.cv, 7, 1568); S.ask = { code, eye: p.eye, first: p.first }; live(); ZRSA.keep(); await ZRSA.share(im, READER.handPrompt(code)); stat(p, 'Sent to the Claude app. Follow the steps above the page.'); }
+    catch { delete S.ask; live(); stat(p, 'The page could not be sent. Try again, or type the values.'); }
+    b.disabled = false;
+  },
+  async paste() { try { const r = READER.fromAnswer(await ZRSA.paste(), S.ask.code), t = merge(S.ask, r); if (/ values /.test(t)) delete S.ask; msg = esc(t); live(); say(msg); } catch (x) { say(esc(x.note || 'The answer could not be read. Try again.')); } },
+  unask() { delete S.ask; live(); say(''); },
   async read(b) {
     const p = pages[b.dataset.v]; if (p.busy) return p.ctl.abort(); if (!p.ok) return stat(p, 'Cover the patient details and tick the box first.');
     p.busy = true; p.ctl = new AbortController(); b.textContent = 'Stop'; stat(p, 'Reading the page twice. This usually takes one to three minutes.');
     try { sample ??= await window.claude?.use('sample'); if (!sample) throw { code: 'none' }; const r = await READER.read(p.cv, sample, p.ctl.signal, n => n === 1 && stat(p, 'First reading done, waiting for the second.')); stat(p, merge(p, r)); }
     catch (x) { stat(p, x.note || { cancelled: 'Stopped.', none: 'Page reading works only inside Claude, signed in. You can type the values instead.', not_granted: 'You did not allow this app to use Claude. You can type the values instead.', images_unavailable: 'This view cannot send images. You can type the values instead.', rate_limited: 'Your Claude usage limit was reached. Try again later or type the values.', invalid_json: 'The reading came back incomplete. Try again.' }[x.code] || 'The reading failed. Try again, or type the values.'); }
-    p.busy = false; b.textContent = 'Read this page'; live();
+    p.busy = false; b.textContent = 'Read with API key'; live();
   },
 };
 const keepCopy = p => { const u = document.createElement('canvas'); u.width = p.cv.width; u.height = p.cv.height; u.getContext('2d').drawImage(p.cv, 0, 0); p.undo.push(u); if (p.undo.length > 4) p.undo.shift(); return u; };
@@ -296,7 +305,7 @@ function merge(p, r) {
   return head + `${n} values agreed on both readings${d ? `, ${d} need your eye` : ''}.${r.wave ? ` Wavefront: ${Object.keys(r.wave.z).length} coefficients read${r.wave.bad.length ? `, check ${r.wave.bad.map(k => `Z(${k})`).join(' ')}` : ''}.` : ''}${r.markDoubt ? ` Check the printed colour of ${r.markDoubt.map(k => (P[k]?.[1] || k).replace(' *', '')).join(', ')}.` : ''}${r.quality ? ` Quality printed: ${r.quality}.` : ''}${r.tiles ? '' : ' Only the whole page could be sent, so small digits are less reliable.'}${id} Now confirm them under Values.`;
 }
 function drawPages() {
-  $('#pgs').innerHTML = pages.map((p, i) => `<div class="pg"><div class="row"><button data-a="cover" data-v="${i}">${p.cov ? 'Done covering' : 'Cover details'}</button><button data-a="undo" data-v="${i}">Undo</button><button data-a="turn" data-v="${i}">Rotate</button><button data-a="drop" data-v="${i}">Remove</button></div><div class="slot"></div><p class="soft">Tap "Cover details", then drag over the name, file number and birth date.</p><div class="fs"><label>Eye<select id="pe${i}" data-pg="${i}" data-k="eye">${[['', 'Read it from the page'], ['OD', 'OD, right'], ['OS', 'OS, left']].map(([v, t]) => `<option value="${v}" ${p.eye === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label>Visit<select id="pf${i}" data-pg="${i}" data-k="first"><option value="">This exam</option><option value="1" ${p.first ? 'selected' : ''}>Earlier visit</option></select></label></div><label class="chk"><input type="checkbox" id="pk${i}" data-pg="${i}" data-k="ok" ${p.ok ? 'checked' : ''}><span>Patient details are covered or not on this page</span></label><div class="row"><button class="go" data-a="read" data-v="${i}">${p.busy ? 'Stop' : 'Read this page'}</button><button data-a="tab" data-v="values">Confirm values</button></div><p id="st${i}" role="status">${esc(p.stat || '')}</p></div>`).join('');
+  $('#pgs').innerHTML = pages.map((p, i) => `<div class="pg"><div class="row"><button data-a="cover" data-v="${i}">${p.cov ? 'Done covering' : 'Cover details'}</button><button data-a="undo" data-v="${i}">Undo</button><button data-a="turn" data-v="${i}">Rotate</button><button data-a="drop" data-v="${i}">Remove</button></div><div class="slot"></div><p class="soft">Tap "Cover details", then drag over the name, file number and birth date.</p><div class="fs"><label>Eye<select id="pe${i}" data-pg="${i}" data-k="eye">${[['', 'Read it from the page'], ['OD', 'OD, right'], ['OS', 'OS, left']].map(([v, t]) => `<option value="${v}" ${p.eye === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label>Visit<select id="pf${i}" data-pg="${i}" data-k="first"><option value="">This exam</option><option value="1" ${p.first ? 'selected' : ''}>Earlier visit</option></select></label></div><label class="chk"><input type="checkbox" id="pk${i}" data-pg="${i}" data-k="ok" ${p.ok ? 'checked' : ''}><span>Patient details are covered or not on this page</span></label><div class="row"><button class="go" data-a="hand" data-v="${i}">Read with the Claude app</button><button data-a="read" data-v="${i}">${p.busy ? 'Stop' : 'Read with API key'}</button><button data-a="tab" data-v="values">Confirm values</button></div><p id="st${i}" role="status">${esc(p.stat || '')}</p></div>`).join('');
   document.querySelectorAll('.slot').forEach((s, i) => s.append(pages[i].cv));
 }
 addEventListener('change', async ev => {

@@ -1,6 +1,6 @@
 name: Build APK
 on: [push, workflow_dispatch]
-permissions: { contents: read }
+permissions: { contents: read, actions: read }
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -27,6 +27,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: ZahranRefractiveSuite-APK, path: apk }
+      - name: Get the first permanently signed version, to test updating from it
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: { name: ZahranRefractiveSuite-APK, path: old, run-id: 51948065330, github-token: '${{ github.token }}' }
       - name: Start an Android 16 phone
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
