@@ -39,13 +39,17 @@ tap(find('Screening', exact=True)); find('Suspicious'); find('repeat advised'); 
 sh('input keyevent 4'); find('Confirm the values'); ok('back button')
 sh('input keyevent 3'); time.sleep(2); sh(f'am force-stop {PKG}'); start(); find('EXAMPLE'); ok('case is still there after a restart')
 TABS = ('Pages', 'Values', 'Screening', 'Staging', 'Progression', 'Surgery', 'K', 'Ablation', 'Wavefront', 'Report', 'Cases')
+OPEN = {'Report': 'Your comment, printed', 'Cases': 'Saved cases', 'Pages': 'Load the page'}
 def tab(t, back=False):
-    for _ in range(8):
+    for _ in range(14):
         row = [n for n in nodes() if n[0] in TABS and n[1][1] > 100 and n[1][1] < 900 and n[1][2] > n[1][0] and n[1][3] - n[1][1] > 40]
         hit = [n for n in row if n[0] == t and n[1][2] - n[1][0] > 60]
-        if hit: tap(hit[0]); return
+        if hit:
+            tap(hit[0])
+            if any(OPEN[t] in n[0] for n in nodes()): return
+            continue
         y = (row[0][1][1] + row[0][1][3]) // 2 if row else 500
-        sh(f'input swipe 250 {y} 900 {y} 300' if back else f'input swipe 900 {y} 250 {y} 300'); time.sleep(1)
+        sh(f'input swipe 250 {y} 900 {y} 300' if back else f'input swipe 900 {y} 250 {y} 300'); time.sleep(1.5)
     print([(n[0], n[1]) for n in nodes() if n[0]][:30]); sys.exit('FAILED: tab ' + t)
 tab('Report'); tap(find('I have checked every value', scroll=True)); tap(find('Save case', exact=True)); find('Case saved'); ok('case saved')
 tap(find('Save PDF report')); time.sleep(3); tap(find('SAVE', exact=True)); find('Report saved', 30); ok('PDF saved')
@@ -58,7 +62,13 @@ def top():
     time.sleep(.5)
 TRUTH = json.load(open('tests/pages/truth.json')); done = []
 for name, want in TRUTH.items():
-    top(); tap(find('New case', exact=True)); h = [n for n in nodes() if n[0] == 'Discard this one?']; h and tap(h[0]); find('Load the page')
+    top()
+    for _ in range(4):
+        tap(find('New case', exact=True)); h = [n for n in nodes() if n[0] == 'Discard this one?']
+        if h: tap(h[0])
+        if any(n[0] == 'No case open' for n in nodes()): break
+        time.sleep(4)
+    find('Load the page')
     sh('rm -f /sdcard/Download/*.jpg'); adb('push', f'tests/pages/{name}.jpg', f'/sdcard/Download/{name}.jpg'); sh(f'am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/{name}.jpg'); time.sleep(1)
     tap(find('No file chosen')); time.sleep(3); tap(find('Photo taken on', 30)); time.sleep(2)
     if not any('Load the page' in n[0] for n in nodes()):
