@@ -41,13 +41,13 @@ tap(find('Screening', exact=True)); find('Suspicious'); find('repeat advised'); 
 sh('input keyevent 4'); find('Confirm the values'); ok('back button')
 sh('input keyevent 3'); time.sleep(2); sh(f'am force-stop {PKG}'); start(); find('EXAMPLE'); ok('case is still there after a restart')
 TABS = ('Pages', 'Values', 'Screening', 'Staging', 'Progression', 'Surgery', 'K', 'Ablation', 'Wavefront', 'Report', 'Cases')
-def tab(t):
+def tab(t, back=False):
     for _ in range(8):
         row = [n for n in nodes() if n[0] in TABS and n[1][1] > 100 and n[1][1] < 900 and n[1][2] > n[1][0] and n[1][3] - n[1][1] > 40]
         hit = [n for n in row if n[0] == t and n[1][2] - n[1][0] > 60]
         if hit: tap(hit[0]); return
         y = (row[0][1][1] + row[0][1][3]) // 2 if row else 500
-        sh(f'input swipe 900 {y} 250 {y} 300'); time.sleep(1)
+        sh(f'input swipe 250 {y} 900 {y} 300' if back else f'input swipe 900 {y} 250 {y} 300'); time.sleep(1)
     print([(n[0], n[1]) for n in nodes() if n[0]][:30]); sys.exit('FAILED: tab ' + t)
 tab('Report'); tap(find('I have checked every value', scroll=True)); tap(find('Save case', exact=True)); find('Case saved'); ok('case saved')
 tap(find('Save PDF report')); time.sleep(3); tap(find('SAVE', exact=True)); find('Report saved', 30); ok('PDF saved')
@@ -58,8 +58,7 @@ def chunk(t, d): return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zl
 open(png, 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 1600, 1100, 8, 0, 0, 0, 0)) + chunk(b'IDAT', zlib.compress((b'\0' + b'\xcc' * 1600) * 1100)) + chunk(b'IEND', b''))
 adb('push', png, '/sdcard/Download/zrspage.png'); sh('am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/zrspage.png')
 sh('input swipe 540 900 540 2000 200'); sh('input swipe 540 900 540 2000 200'); sh(f'am force-stop {PKG}'); start()
-for _ in range(4): sh('input swipe 250 420 900 420 300')
-tab('Pages'); tap(find('Choose Files')); time.sleep(3); print('PICKER', [n[0] for n in nodes() if n[0]][:25]); tap(find('zrspage'))
+tab('Pages', back=True); tap(find('Choose Files')); time.sleep(3); print('PICKER', [n[0] for n in nodes() if n[0]][:25]); tap(find('zrspage'))
 time.sleep(2)
 if not any('Cover details' in n[0] for n in nodes()):
     for w in ('Select', 'Open', 'Done', 'Add'):
