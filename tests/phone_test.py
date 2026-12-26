@@ -33,13 +33,13 @@ if old:
     r = adb('install', '-r', NEW); assert 'Success' in r, r; start(); find('EXAMPLE'); ok('update installs over version 1.0.0 and keeps the data'); adb('uninstall', PKG)
 print(adb('install', '-r', NEW).strip())
 print('WebView', re.findall(r'versionName=\S+', sh('dumpsys package com.google.android.webview'))[:1])
-start(); find('Load the page', 60); ok('app opens')
+start(); find('Page to PDF', 60); ok('app opens')
 tap(find('Load an example')); find('Confirm the values'); ok('example loads')
 tap(find('Screening', exact=True)); find('Suspicious'); find('repeat advised'); ok('screening result is shown')
 sh('input keyevent 4'); find('Confirm the values'); ok('back button')
 sh('input keyevent 3'); time.sleep(2); sh(f'am force-stop {PKG}'); start(); find('EXAMPLE'); ok('case is still there after a restart')
 TABS = ('Pages', 'Values', 'Screening', 'Staging', 'Progression', 'Surgery', 'K', 'Ablation', 'Wavefront', 'Report', 'Cases')
-OPEN = {'Report': 'Your comment, printed', 'Cases': 'Saved cases', 'Pages': 'Load the page'}
+OPEN = {'Report': 'Your comment, printed', 'Cases': 'Saved cases', 'Pages': 'Page to PDF'}
 def tab(t, back=False):
     for _ in range(14):
         row = [n for n in nodes() if n[0] in TABS and n[1][1] > 100 and n[1][1] < 900 and n[1][2] > n[1][0] and n[1][3] - n[1][1] > 40]
@@ -52,7 +52,12 @@ def tab(t, back=False):
         sh(f'input swipe 250 {y} 900 {y} 300' if back else f'input swipe 900 {y} 250 {y} 300'); time.sleep(1.5)
     print([(n[0], n[1]) for n in nodes() if n[0]][:30]); sys.exit('FAILED: tab ' + t)
 tab('Report'); tap(find('I have checked every value', scroll=True)); tap(find('Save case', exact=True)); find('Case saved'); ok('case saved')
-tap(find('Save PDF report')); time.sleep(3); tap(find('SAVE', exact=True)); find('Report saved', 30); ok('PDF saved')
+def back_to_app():
+    for _ in range(5):
+        if any('Zahran Refractive Suite' == n[0] for n in nodes()) and PKG in sh('dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity"'): return
+        sh('input keyevent 4'); time.sleep(2)
+    start()
+tap(find('Save PDF report')); time.sleep(4); print('OPENED WITH', sh('dumpsys activity activities | grep -m1 topResumedActivity').strip()); back_to_app(); find('PDF saved in Downloads', 30); ok('PDF saved')
 f = sh('find /sdcard/Download /sdcard/Documents -name "Topography*.pdf" 2>/dev/null').strip().splitlines()
 print(adb('pull', f[0], 'report.pdf').strip()); d = open('report.pdf', 'rb').read(); assert d[:5] == b'%PDF-' and d.rstrip().endswith(b'%%EOF'), d[:80]; ok(f'PDF file is complete: {f[0]}, {len(d)} bytes')
 perms = sh(f'dumpsys package {PKG}'); assert 'android.permission.INTERNET' not in perms, 'the app can use the internet'; ok('the app has no internet permission')
@@ -61,22 +66,20 @@ def top():
     for _ in range(4): sh('input swipe 540 900 540 2200 120')
     time.sleep(.5)
 TRUTH = json.load(open('tests/pages/truth.json')); done = []
+top(); tab('Pages', back=True)
 for name, want in TRUTH.items():
-    top()
-    for _ in range(4):
-        tap(find('New case', exact=True)); h = [n for n in nodes() if n[0] == 'Discard this one?']
-        if h: tap(h[0])
-        if any(n[0] == 'No case open' for n in nodes()): break
-        time.sleep(4)
-    find('Load the page')
     sh('rm -f /sdcard/Download/*.jpg'); adb('push', f'tests/pages/{name}.jpg', f'/sdcard/Download/{name}.jpg'); sh(f'am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/{name}.jpg'); time.sleep(1)
-    tap(find('No file chosen')); time.sleep(3); tap(find('Photo taken on', 30)); time.sleep(2)
-    if not any('Load the page' in n[0] for n in nodes()):
+    top(); tap(find('No file chosen')); time.sleep(3); tap(find('Photo taken on', 30)); time.sleep(2)
+    if not any('Page to PDF' in n[0] for n in nodes()):
         for w in ('Add', 'Select', 'Open', 'Done'):
             h = [n for n in nodes() if n[0].lower().split(' (')[0] == w.lower()]
             if h: tap(h[0]); break
-    tap(find('Read this page', 40, scroll=True, exact=True)); t = time.time(); m = find('agreed on both readings', 150); print(name, f'{time.time() - t:.0f}s:', m[0])
-    top(); tab('Report'); tap(find('Save case', 40, scroll=True, exact=True)); find('Case saved'); done.append(name)
+    n0 = len(sh('ls /sdcard/Download/*.pdf').split('.pdf')); tap(find('Read and make PDF', 40)); t = time.time()
+    while len(sh('ls /sdcard/Download/*.pdf').split('.pdf')) == n0:
+        if time.time() - t > 240: find('PDF saved in Downloads', 5)
+        time.sleep(2)
+    print(name, f'{time.time() - t:.0f}s to PDF'); time.sleep(3); back_to_app(); top(); print('   ', find('PDF saved in Downloads', 30)[0]); done.append(name)
+ok('one tap from page to PDF')
 top(); tab('Cases'); tap(find('Download all as CSV')); time.sleep(3); tap(find('SAVE', exact=True)); time.sleep(3)
 f = sh('find /sdcard/Download /sdcard/Documents -name "*cases*.csv"').strip().splitlines(); print(adb('pull', f[0], 'cases.csv').strip())
 rows = [r for r in csv.DictReader(io.StringIO(open('cases.csv', encoding='utf-8-sig').read())) if r['study_id'] != 'EXAMPLE']; assert len(rows) == len(done), (len(rows), done)

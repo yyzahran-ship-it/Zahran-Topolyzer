@@ -1,6 +1,6 @@
 /* Offline page reader. The phone's text recognition gives words with positions; this file finds the printed labels
-   and takes the number beside each one. The page is recognised twice in different ways. A value is filled in only when
-   both agree and it is printed the way that value should be. Nothing is corrected or calculated to make a value fit. */
+   and takes the number beside each one. The page is recognised two or three times in different ways. A value is filled in
+   only when two agree, none contradicts them, and it is printed the way that value should be. Nothing is corrected or calculated to make a value fit. */
 const READER = (() => {
   // key: [label, lowest, highest, decimals as printed (null = any), section]
   const num = String.raw`[+\-]?\s?\d+(?:\.\d+)?`;
@@ -80,15 +80,20 @@ const READER = (() => {
   }
 
   const KEEP = new Set([...Object.keys(ZRS.P), ...Object.keys(ZRS.X)]);
-  function compare(a, b) {                          // same result shape as before: values, doubt, eye, date
-    const out = { values: {}, given: {}, doubt: {}, box: {}, stop: null, device: a.device || b.device };
-    if (!out.device) out.stop = 'This does not look like a Pentacam or Sirius page, or the text is not sharp enough.'; else if (a.device && b.device && a.device !== b.device) out.stop = 'The two readings disagree on the device.';
-    const eyes = [...new Set([...a.eyes, ...b.eyes])]; out.eye = eyes.length === 1 ? eyes[0] : null; out.eyeClash = eyes.length > 1;
-    out.date = a.date && a.date === b.date ? a.date : null; out.datePrinted = a.datePrinted || b.datePrinted; out.quality = a.quality || b.quality;
-    for (const k of KEEP) { const p = a.values[k], q = b.values[k]; if (!p && !q) continue; out.box[k] = (p || q).box; if (p && q && !p.weak && !q.weak && p.v === q.v) out.values[k] = p.v; else out.doubt[k] = [...new Set([...(p?.all || []), ...(q?.all || [])])].slice(0, 4); }
+  function compare(...R) {                          // a value needs two readings that agree and none that contradicts them
+    const first = f => R.map(f).find(Boolean), dev = [...new Set(R.map(r => r.device).filter(Boolean))], out = { values: {}, given: {}, doubt: {}, box: {}, stop: null, device: dev[0] };
+    if (!dev.length) out.stop = 'This does not look like a Pentacam or Sirius page, or the text is not sharp enough.'; else if (dev.length > 1) out.stop = 'The readings disagree on the device.';
+    const votes = R.flatMap(r => r.eyes), od = votes.filter(e => e === 'OD').length, os = votes.length - od; out.eye = od && !os ? 'OD' : os && !od ? 'OS' : null; out.eyeClash = !!(od && os);
+    const dates = R.map(r => r.date).filter(Boolean); out.date = dates.find((d, i) => dates.indexOf(d) !== i && dates.every(x => x === d)) || null; const printed = R.map(r => r.datePrinted).filter(Boolean); out.datePrinted = printed.find((d, i) => printed.indexOf(d) !== i) || ''; out.quality = first(r => r.quality) || '';
+    for (const k of KEEP) { const l = R.map(r => r.values[k]).filter(Boolean); if (!l.length) continue; out.box[k] = l[0].box; const sure = l.filter(q => !q.weak), v = sure[0]?.v; if (sure.length > 1 && l.every(q => q.all.every(x => x === v))) out.values[k] = v; else out.doubt[k] = [...new Set(l.flatMap(q => q.all))].slice(0, 4); }
     return out;
   }
-
+  /* The colour the printout gives a value: a filled box behind it (Pentacam) or a triangle before the label (Sirius). */
+  function colour(cv, x, y, w, h, share) {
+    x = Math.max(0, Math.round(x)); y = Math.max(0, Math.round(y)); w = Math.min(cv.width - x, Math.round(w)); h = Math.min(cv.height - y, Math.round(h)); if (w < 4 || h < 4) return null;
+    const d = cv.getContext('2d').getImageData(x, y, w, h).data; let yel = 0, red = 0; for (let i = 0; i < d.length; i += 4) { const [r, g, b] = [d[i], d[i + 1], d[i + 2]], m = Math.max(r, g, b), n = Math.min(r, g, b); if (m < 110 || (m - n) / m < .42) continue; if (r > g * 1.7 && r > b * 1.7) red++; else if (r > b * 1.7 && g > b * 1.6 && Math.abs(r - g) < .3 * r) yel++; }
+    const t = w * h; return red > share * t && red > yel ? 'abnormal' : yel > share * t ? 'borderline' : null;
+  }
   const draw = (cv, x, y, w, h, s, hard) => { const t = document.createElement('canvas'); t.width = Math.round(w * s); t.height = Math.round(h * s); const g = t.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(cv, x, y, w, h, 0, 0, t.width, t.height);
     if (hard) { const im = g.getImageData(0, 0, t.width, t.height), d = im.data; for (let i = 0; i < d.length; i += 4) { const v = Math.max(0, Math.min(255, (Math.min(d[i], d[i + 1], d[i + 2]) * .5 + (d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11) * .5 - 128) * 1.35 + 140)); d[i] = d[i + 1] = d[i + 2] = v; } g.putImageData(im, 0, 0); } return t; };
   async function pass(cv, ocr, nx, ny, edge, hard, tick) {
@@ -104,11 +109,15 @@ const READER = (() => {
     return keep.map(o => { const x = (o.x0 + o.x1) / 2, y = (o.y0 + o.y1) / 2, dx = x * c - y * s - x, dy = x * s + y * c - y; return { t: o.t, x0: o.x0 + dx, x1: o.x1 + dx, y0: o.y0 + dy, y1: o.y1 + dy, dx, dy }; });
   }
   async function read(cv, ocr, stopped, say) {
-    let n = 0; const tick = () => { if (stopped()) throw { code: 'cancelled' }; say(++n, 9); };
-    const a = await pass(cv, ocr, 1, 1, 3200, false, tick), land = cv.width >= cv.height, b = await pass(cv, ocr, land ? 4 : 2, land ? 2 : 4, 1900, true, tick);
-    const r = compare(parse(a, cv.width), parse(b, cv.width)); r.snip = {};
-    const shift = a[0] || b[0] || { dx: 0, dy: 0 };
-    for (const [k, q] of Object.entries(r.box)) { const near = [...a, ...b].find(o => o.x0 >= q.x0 - 2 && o.x1 <= q.x1 + 2 && o.y0 >= q.y0 - 2 && o.y1 <= q.y1 + 2) || shift, h = q.y1 - q.y0, x = Math.max(0, q.x0 - near.dx - h * .6), y = Math.max(0, q.y0 - near.dy - h * .5), w = Math.min(cv.width - x, q.x1 - q.x0 + h * 2.2), hh = Math.min(cv.height - y, h * 2); r.snip[k] = draw(cv, x, y, w, hh, Math.max(.3, Math.min(2.5, 44 / hh))).toDataURL('image/jpeg', .8); }
+    let n = 0, of = 9; const tick = () => { if (stopped()) throw { code: 'cancelled' }; say(++n, of); };
+    const land = cv.width >= cv.height, W = cv.width, sets = [await pass(cv, ocr, 1, 1, 3200, false, tick), await pass(cv, ocr, land ? 4 : 2, land ? 2 : 4, 1900, true, tick)]; let R = sets.map(a => parse(a, W)), r = compare(...R);
+    if (!r.stop && (Object.keys(r.doubt).length || !r.date || !r.eye)) { of = 15; sets.push(await pass(cv, ocr, land ? 3 : 2, land ? 2 : 3, 2300, false, tick)); R = sets.map(a => parse(a, W)); r = compare(...R); }
+    r.snip = {}; const all = sets.flat();
+    for (const [k, q] of Object.entries(r.box)) {
+      const near = all.find(o => o.x0 >= q.x0 - 2 && o.x1 <= q.x1 + 2 && o.y0 >= q.y0 - 2 && o.y1 <= q.y1 + 2) || { dx: 0, dy: 0 }, h = q.y1 - q.y0, x0 = q.x0 - near.dx, y0 = q.y0 - near.dy, tri = r.device === 'Sirius' && /^(SI|BCV)[fb]$/.test(k), left = tri ? 2.2 : .6;
+      const c = tri ? colour(cv, x0 - h * 2, y0 - h * .2, h * 2, h * 1.4, .1) : /_elev_thin$/.test(k) ? colour(cv, x0, y0, q.x1 - q.x0, h, .35) : null; if (c) r.given[k] = c;
+      const x = Math.max(0, x0 - h * left), y = Math.max(0, y0 - h * .5), w = Math.min(cv.width - x, q.x1 - q.x0 + h * (left + 2.6)), hh = Math.min(cv.height - y, h * 2); r.snip[k] = draw(cv, x, y, w, hh, Math.max(.3, Math.min(2.5, 44 / hh))).toDataURL('image/jpeg', .8);
+    }
     return r;
   }
   return { read, parse, compare, rows };

@@ -3,6 +3,7 @@ package com.zahran.refractivesuite;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -12,6 +13,8 @@ import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.util.AtomicFile;
 import android.util.Base64;
 import android.view.WindowInsets;
@@ -51,6 +54,7 @@ public class MainActivity extends Activity {
     private TextRecognizer reader;
     private ValueCallback<Uri[]> picker;
     private byte[] pendingFile;
+    private Uri lastPdf;
     private int pendingId;
 
     @Override protected void onCreate(Bundle state) {
@@ -142,10 +146,19 @@ public class MainActivity extends Activity {
             new Thread(() -> {
                 try (OutputStream o = getContentResolver().openOutputStream(to, "wt")) {
                     if (o == null) throw new IOException("no stream");
-                    o.write(bytes); o.flush(); answer(id, 200, "");
+                    o.write(bytes); o.flush(); runOnUiThread(() -> lastPdf = to); answer(id, 200, "");
                 } catch (IOException | RuntimeException e) { answer(id, 0, ""); }
             }).start();
         }
+    }
+
+    private boolean showPdf(boolean share) {
+        if (lastPdf == null) return false;
+        Intent i = share ? new Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, lastPdf) : new Intent(Intent.ACTION_VIEW).setDataAndType(lastPdf, "application/pdf");
+        i.setClipData(ClipData.newRawUri("report", lastPdf));
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { startActivity(share ? Intent.createChooser(i, "Share the PDF") : i); return true; }
+        catch (ActivityNotFoundException e) { return false; }
     }
 
     private void write(String name, String text) throws IOException {
@@ -207,6 +220,31 @@ public class MainActivity extends Activity {
             if (b == null) { answer(id, 0, ""); return; }
             reader.process(InputImage.fromBitmap(b, 0)).addOnSuccessListener(t -> answer(id, 200, words(t))).addOnFailureListener(e -> answer(id, 0, ""));
         }
+        /** Saves the PDF in Downloads and opens it. 201 = saved, but no app can open it. */
+        @JavascriptInterface public void savePdf(int id, String name, String base64) {
+            if (Build.VERSION.SDK_INT < 29) { saveFile(id, name, "application/pdf", base64); return; }
+            final byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+            v.put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf");
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+            v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            Uri u = null;
+            try {
+                u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                if (u == null) throw new IOException("no place");
+                try (OutputStream o = getContentResolver().openOutputStream(u)) { if (o == null) throw new IOException("no stream"); o.write(bytes); }
+                v.clear(); v.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                getContentResolver().update(u, v, null, null);
+            } catch (IOException | RuntimeException e) {
+                if (u != null) getContentResolver().delete(u, null, null);
+                answer(id, 0, ""); return;
+            }
+            final Uri saved = u;
+            runOnUiThread(() -> { lastPdf = saved; answer(id, showPdf(false) ? 200 : 201, ""); });
+        }
+        @JavascriptInterface public void viewPdf(boolean share) { runOnUiThread(() -> showPdf(share)); }
+
         @JavascriptInterface public void saveFile(int id, String name, String type, String base64) {
             final byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
             runOnUiThread(() -> {

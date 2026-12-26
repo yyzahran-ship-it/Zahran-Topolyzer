@@ -16,5 +16,5 @@ let shot = null; const keep = () => { clearTimeout(timer); timer = 0; if (shot) 
 try { draft = JSON.parse(nat.loadDraft() || 'null'); if (draft?.S) draft.S.verified = false; } catch { draft = null; }
 window.claude = { hot: { data: draft, snapshot(f) { shot = f; timer ||= setTimeout(keep, 800); } },
   use: async n => n === 'downloads' ? { save } : n === 'user' ? { id: async () => 'phone' } : n === 'db' && cases ? { collection: () => store } : null };   // unreadable cases file: saving is off, so it is never overwritten
-window.ZRSA = { ocr, keep, done(id, st, b) { const f = wait.get(id); wait.delete(id); f?.(st, b); } };
+window.ZRSA = { ocr, view: share => nat.viewPdf(share), async pdf(name, bytes) { const data = await b64(new Blob([bytes])), r = await call(id => nat.savePdf(id, name, data)); if (r.status === -1) throw { code: 'declined' }; if (r.status !== 200 && r.status !== 201) throw { code: 'the phone could not write the file' }; return r.status; }, keep, done(id, st, b) { const f = wait.get(id); wait.delete(id); f?.(st, b); } };
 }
