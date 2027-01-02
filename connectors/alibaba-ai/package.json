@@ -1,0 +1,19 @@
+{
+  "name": "alibaba-ai-connector",
+  "private": true,
+  "version": "1.0.0",
+  "description": "MCP server that lets Claude call Qwen models on Alibaba Cloud Model Studio",
+  "type": "module",
+  "main": "server.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  }
+}

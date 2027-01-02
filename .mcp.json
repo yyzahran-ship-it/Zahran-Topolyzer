@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "alibaba-ai": {
+      "command": "node",
+      "args": ["connectors/alibaba-ai/server.js"],
+      "env": {
+        "DASHSCOPE_API_KEY": "${DASHSCOPE_API_KEY:-}",
+        "DASHSCOPE_BASE_URL": "${DASHSCOPE_BASE_URL:-}",
+        "QWEN_CHAT_MODEL": "${QWEN_CHAT_MODEL:-}",
+        "QWEN_VISION_MODEL": "${QWEN_VISION_MODEL:-}",
+        "QWEN_IMAGE_MODEL": "${QWEN_IMAGE_MODEL:-}"
+      }
+    }
+  }
+}
